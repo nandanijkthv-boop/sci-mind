@@ -5,8 +5,50 @@ function go(view){document.querySelectorAll(".view").forEach(x=>x.classList.togg
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>go(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));$("classPick").onchange=()=>{document.querySelectorAll(".muted").forEach(()=>{});};
 $("themeBtn").onclick=()=>document.body.classList.toggle("dark");
 let lastAnswer="",lastLesson="",lastExam="";
-async function callAI(prompt,subject,topic,mode){let base=localStorage.getItem("SCI_MIND_API_URL")||"";if(!base){let val=prompt("Paste your Cloudflare Worker URL (the address ending in workers.dev). This is not your API key:");if(!val)return null;base=val.trim().replace(/\/$/,"");localStorage.setItem("SCI_MIND_API_URL",base)}
-let r=await fetch(base+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,subject,topic,mode,grade:$("classPick").value})});let data=await r.json();if(!r.ok)throw new Error(data.error||"AI request failed");return data.text||"No answer returned."}
+
+async function callAI(message, subject, topic, mode) {
+  const base = "http://localhost:11434";
+
+  const systemMessage = `
+You are SCI-MIND AI, a friendly CBSE Class 11 and 12 tutor.
+
+Student's class: ${$("classPick").value}
+Subject: ${subject}
+Topic: ${topic}
+Learning mode: ${mode}
+
+Explain concepts clearly and step by step.
+Use NCERT-aligned explanations.
+Include examples from daily life.
+For exam preparation, include important points and model answers.
+Use simple English and Hindi when helpful.
+Never pretend an AI-generated question is an official previous-year question.
+  `;
+
+  const response = await fetch(base + "/api/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: "qwen2.5:7b",
+      messages: [
+        { role: "system", content: systemMessage },
+        { role: "user", content: message }
+      ],
+      stream: false
+    })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "Ollama connection failed");
+  }
+
+  return data.message?.content || "No answer returned.";
+}
+
 function showLoading(el,msg){$(el).textContent=msg}
 $("askBtn").onclick=async()=>{let q=$("prompt").value.trim();if(!q)return alert("Write your question first.");showLoading("answer","Connecting to SCI-MIND AI…");try{lastAnswer=await callAI(q,$("tutorSubject").value,$("tutorTopic").value,"tutor");$("answer").textContent=lastAnswer}catch(e){$("answer").textContent="Could not connect: "+e.message+"\n\nCheck that the Cloudflare Worker is deployed, its Gemini API key secret is set, and its URL is correct."}};
 $("makeLesson").onclick=async()=>{let topic=$("visualTopic").value.trim();if(!topic)return alert("Enter a chapter or concept.");$("lessonOut").textContent="Creating your lesson storyboard…";try{lastLesson=await callAI("Create a 5-scene teaching storyboard for this topic. For each scene include: visual/animation direction, whiteboard content, 3D-style model idea, simple explanation, English narration and Hindi narration. Finish with 3 recap questions. Do not claim to create an actual video file.",$("visualSubject").value,topic,"visual");$("lessonOut").innerHTML="";lastLesson.split(/\n(?=Scene\s*\d|SCENE\s*\d)/i).forEach((part,i)=>{let d=document.createElement("div");d.className="lesson-scene";d.innerHTML=`<div class="scene-no">LESSON SCENE ${i+1}</div><p></p>`;d.querySelector("p").textContent=part;$("lessonOut").append(d)})}catch(e){$("lessonOut").textContent="Could not connect: "+e.message}};
