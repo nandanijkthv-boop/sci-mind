@@ -6,26 +6,8 @@ document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>go(b.dataset.v
 $("themeBtn").onclick=()=>document.body.classList.toggle("dark");
 let lastAnswer="",lastLesson="",lastExam="";
 
-async function callAI(message, subject, topic, mode) {
-  const base = "http://localhost:11434";
-
-  const systemMessage = `
-You are SCI-MIND AI, a friendly CBSE Class 11 and 12 tutor.
-
-Student's class: ${$("classPick").value}
-Subject: ${subject}
-Topic: ${topic}
-Learning mode: ${mode}
-
-Explain concepts clearly and step by step.
-Use NCERT-aligned explanations.
-Include examples from daily life.
-For exam preparation, include important points and model answers.
-Use simple English and Hindi when helpful.
-Never pretend an AI-generated question is an official previous-year question.
-  `;
-
-  const response = await fetch(base + "/api/chat", {
+async function callAI(message,subject,topic,mode) {
+  const response = await fetch("http://localhost:11434/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -33,8 +15,14 @@ Never pretend an AI-generated question is an official previous-year question.
     body: JSON.stringify({
       model: "qwen2.5:7b",
       messages: [
-        { role: "system", content: systemMessage },
-        { role: "user", content: message }
+        {
+          role: "system",
+          content: `You are SCI-MIND AI, a friendly CBSE tutor for Class ${$("classPick").value}. Explain ${subject}, topic ${topic}, in simple English and Hindi. Learning mode: ${mode}. Give step-by-step explanations and daily-life examples.`
+        },
+        {
+          role: "user",
+          content: message
+        }
       ],
       stream: false
     })
@@ -43,11 +31,12 @@ Never pretend an AI-generated question is an official previous-year question.
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || "Ollama connection failed");
+    throw new Error(data.error || "Ollama request failed");
   }
 
-  return data.message?.content || "No answer returned.";
+  return data.message.content;
 }
+
 
 function showLoading(el,msg){$(el).textContent=msg}
 $("askBtn").onclick=async()=>{let q=$("prompt").value.trim();if(!q)return alert("Write your question first.");showLoading("answer","Connecting to SCI-MIND AI…");try{lastAnswer=await callAI(q,$("tutorSubject").value,$("tutorTopic").value,"tutor");$("answer").textContent=lastAnswer}catch(e){$("answer").textContent="Could not connect: "+e.message+"\n\nCheck that the Cloudflare Worker is deployed, its Gemini API key secret is set, and its URL is correct."}};
