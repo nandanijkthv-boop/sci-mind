@@ -19,7 +19,7 @@ export default {
    const system=`You are SCI-MIND AI, a friendly and careful CBSE/NCERT study tutor for ${body.grade||"Class 11/12"}. Subject: ${String(body.subject||"").slice(0,80)}. Topic: ${String(body.topic||"").slice(0,160)}. Mode: ${String(body.mode||"tutor")}. Explain accurately in accessible ${body.mode==="tutor"?"student-friendly": "structured teaching"} language. If bilingual is requested in the user's prompt, provide English and Hindi. Use headings, examples, step-by-step reasoning and board-answer keywords where relevant. Never claim AI-generated questions are official previous-year questions. If syllabus inclusion is uncertain, tell the student to verify the current CBSE session syllabus. Add one short, clean, relatable daily-life joke only when it naturally fits; never interrupt the explanation with many jokes.`;
    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({system_instruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.65,maxOutputTokens:3500}})
+    body:JSON.stringify({system_instruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.65,maxOutputTokens:4000,thinkingConfig:{thinkingBudget:0}}})
    });
    const data=await response.json();
    if(!response.ok) return new Response(JSON.stringify({error:data.error?.message||"Gemini service returned an error."}),{status:502,headers});
