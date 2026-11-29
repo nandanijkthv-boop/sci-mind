@@ -5,44 +5,16 @@ function go(view){document.querySelectorAll(".view").forEach(x=>x.classList.togg
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>go(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));$("classPick").onchange=()=>{document.querySelectorAll(".muted").forEach(()=>{});};
 $("themeBtn").onclick=()=>document.body.classList.toggle("dark");
 let lastAnswer="",lastLesson="",lastExam="";
-
-async function callAI(message,subject,topic,mode) {
-  const response = await fetch("http://localhost:11434/api/chat", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: "qwen2.5:7b",
-      messages: [
-        {
-          role: "system",
-          content: `You are SCI-MIND AI, a friendly CBSE tutor for Class ${$("classPick").value}. Explain ${subject}, topic ${topic}, in simple English and Hindi. Learning mode: ${mode}. Give step-by-step explanations and daily-life examples.`
-        },
-        {
-          role: "user",
-          content: message
-        }
-      ],
-      stream: false
-    })
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || "Ollama request failed");
-  }
-
-  return data.message.content;
-}
-
-
+function getApiUrl(force){let base=localStorage.getItem("SCI_MIND_API_URL")||"";if(!base||force){const val=window.prompt("Paste your Cloudflare Worker URL (the address ending in workers.dev). This is not your API key:",base);if(!val)return base||null;base=val.trim().replace(/\/chat\/?$/,"").replace(/\/$/,"");if(!/^https?:\/\//.test(base))base="https://"+base;localStorage.setItem("SCI_MIND_API_URL",base)}return base}
+async function callAI(userPrompt,subject,topic,mode){const base=getApiUrl();if(!base)throw new Error("No Worker URL entered.");let r;try{r=await fetch(base+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:userPrompt,subject,topic,mode,grade:$("classPick").value})})}catch(e){localStorage.removeItem("SCI_MIND_API_URL");throw new Error("Cannot reach the Worker URL. It has been cleared - you will be asked again next time.")}
+let data;try{data=await r.json()}catch(e){localStorage.removeItem("SCI_MIND_API_URL");throw new Error("The URL did not return a valid AI response (status "+r.status+"). Check your workers.dev address.")}
+if(!r.ok)throw new Error(data.error||"AI request failed");return data.text||"No answer returned."}
 function showLoading(el,msg){$(el).textContent=msg}
-$("askBtn").onclick=async()=>{let q=$("prompt").value.trim();if(!q)return alert("Write your question first.");showLoading("answer","Connecting to SCI-MIND AI…");try{lastAnswer=await callAI(q,$("tutorSubject").value,$("tutorTopic").value,"tutor");$("answer").textContent=lastAnswer}catch(e){$("answer").textContent="Could not connect: "+e.message+"\n\nCheck that the Cloudflare Worker is deployed, its Gemini API key secret is set, and its URL is correct."}};
-$("makeLesson").onclick=async()=>{let topic=$("visualTopic").value.trim();if(!topic)return alert("Enter a chapter or concept.");$("lessonOut").textContent="Creating your lesson storyboard…";try{lastLesson=await callAI("Create a 5-scene teaching storyboard for this topic. For each scene include: visual/animation direction, whiteboard content, 3D-style model idea, simple explanation, English narration and Hindi narration. Finish with 3 recap questions. Do not claim to create an actual video file.",$("visualSubject").value,topic,"visual");$("lessonOut").innerHTML="";lastLesson.split(/\n(?=Scene\s*\d|SCENE\s*\d)/i).forEach((part,i)=>{let d=document.createElement("div");d.className="lesson-scene";d.innerHTML=`<div class="scene-no">LESSON SCENE ${i+1}</div><p></p>`;d.querySelector("p").textContent=part;$("lessonOut").append(d)})}catch(e){$("lessonOut").textContent="Could not connect: "+e.message}};
+$("askBtn").onclick=async()=>{let q=$("prompt").value.trim();if(!q)return alert("Write your question first.");showLoading("answer","Connecting to SCI-MIND AI…");try{lastAnswer=await callAI(q+"\n\nRespond in: "+$("lang").value+". Answer style: "+$("depth").value+".",$("tutorSubject").value,$("tutorTopic").value,"tutor");$("answer").textContent=lastAnswer}catch(e){$("answer").textContent="Could not connect: "+e.message+"\n\nCheck that the Cloudflare Worker is deployed, its Gemini API key secret is set, and its URL is correct."}};
+$("makeLesson").onclick=async()=>{let topic=$("visualTopic").value.trim();if(!topic)return alert("Enter a chapter or concept.");$("lessonOut").textContent="Creating your lesson storyboard…";try{lastLesson=await callAI("Create a 5-scene teaching storyboard for this topic. For each scene include: visual/animation direction, whiteboard content, 3D-style model idea, simple explanation, English narration and Hindi narration. Finish with 3 recap questions. Do not claim to create an actual video file. Visual style: "+$("visualStyle").value+". Narration language: "+$("visualLang").value+".",$("visualSubject").value,topic,"visual");$("lessonOut").innerHTML="";lastLesson.split(/\n(?=Scene\s*\d|SCENE\s*\d)/i).forEach((part,i)=>{let d=document.createElement("div");d.className="lesson-scene";d.innerHTML=`<div class="scene-no">LESSON SCENE ${i+1}</div><p></p>`;d.querySelector("p").textContent=part;$("lessonOut").append(d)})}catch(e){$("lessonOut").textContent="Could not connect: "+e.message}};
 $("makeExam").onclick=async()=>{let topic=$("examTopic").value.trim();if(!topic)return alert("Enter a chapter.");$("examOut").textContent="Preparing board practice…";try{lastExam=await callAI("Create "+$("examType").value+" for CBSE "+$("classPick").value+". Use NCERT-aligned concepts, clear marking points and model answers. Do not invent claims that questions are official PYQs. Clearly label these as AI-generated practice.",$("examSubject").value,topic,"exam");$("examOut").textContent=lastExam}catch(e){$("examOut").textContent="Could not connect: "+e.message}};
 function speak(text){if(!text)return;if(!("speechSynthesis"in window))return alert("Speech is not supported in this browser.");speechSynthesis.cancel();let parts=text.match(/.{1,850}(\s|$)/g)||[text];parts.forEach(p=>{let u=new SpeechSynthesisUtterance(p);u.lang=/[\u0900-\u097F]/.test(p)?"hi-IN":"en-IN";speechSynthesis.speak(u)})}
 $("speakAnswer").onclick=()=>speak(lastAnswer);$("speakLesson").onclick=()=>speak(lastLesson);$("speakExam").onclick=()=>speak(lastExam);
 const jokes=[["⏰","My alarm clock and I have a toxic relationship. It keeps shouting, and I keep ignoring it!","Mere alarm aur mere beech ajeeb rishta hai. Woh chillata rehta hai aur main ignore karti rehti hoon!"],["📱","I picked up my phone for five minutes. Two hours later, I was still researching absolutely nothing!","Phone paanch minute ke liye uthaya tha. Do ghante baad bhi main kuch khaas nahi dekh rahi thi!"],["📚","Homework is like a software update. It always appears when you have other plans!","Homework software update jaisa hai—hamesha tab aata hai jab kuch aur karna ho!"],["🛏️","My bed and I are perfect for each other. The only problem is my alarm clock!","Mera bed aur main ekdum perfect hain. Bas alarm clock beech mein aa jaata hai!"],["🧠","I told my brain to focus. It opened 27 unrelated tabs!","Maine dimaag ko focus karne bola. Usne 27 alag-alag thoughts khol diye!"]];let ji=0;function renderJoke(){let j=jokes[ji];$("jEmoji").textContent=j[0];$("jEnglish").textContent=j[1];$("jHindi").textContent=j[2]}$("jNext").onclick=()=>{ji=(ji+1)%jokes.length;renderJoke()};$("jSpeak").onclick=()=>speak($("jEnglish").textContent+". "+$("jHindi").textContent);renderJoke();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js"));
+const _on=document.querySelector(".online");_on.style.cursor="pointer";_on.title="Click to change AI Worker URL";_on.onclick=()=>getApiUrl(true);
